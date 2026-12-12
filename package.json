@@ -1,0 +1,1 @@
+{"description":"Human-approved risk agent for long-tail Solana tokens, powered by CoinGecko data","engines":{"node":">=20"},"license":"MIT","name":"tailguard","private":true,"scripts":{"start":"node src/server.mjs","test":"node --test"},"type":"module","version":"0.1.0"}

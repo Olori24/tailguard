@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TailGuard — human-approved risk agent for long-tail Solana tokens</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#07130f;color:#eef6f1}
+main{max-width:960px;margin:auto;padding:32px 20px}
+h1{font-size:2.2rem;margin:.2em 0}.gold{color:#d4a72c}
+.card{background:#0d2018;border:1px solid #1e3a2c;border-radius:14px;padding:16px;margin:12px 0}
+.badge{padding:2px 10px;border-radius:99px;font-size:.8rem;font-weight:700}
+.watch{background:#14532d}.caution{background:#713f12}.avoid{background:#7f1d1d}
+button{background:#d4a72c;border:0;padding:10px 16px;border-radius:10px;font-weight:700;cursor:pointer;margin:2px}button.secondary{background:#1e3a2c;color:#eef6f1}input{padding:10px;border-radius:10px;border:1px solid #1e3a2c;background:#0d2018;color:#eef6f1;min-width:280px}.banner{display:none;background:#713f12;border:2px solid #d4a72c;border-radius:14px;padding:16px;margin:16px 0;font-weight:700}.banner.live{background:#14532d;border-color:#22c55e}.meter{height:8px;background:#1e3a2c;border-radius:99px;overflow:hidden}.meter i{display:block;height:100%;background:#d4a72c}pre{white-space:pre-wrap;word-break:break-word}
+small{color:#9db8aa}li{margin:.25em 0}
+</style></head><body><main>
+<p class="gold"><strong>TAILGUARD</strong> · Long Tail AI Agents track</p>
+<h1>An agent that watches the long tail —<br>and asks a human before it acts.</h1>
+<p>TailGuard scans Solana-ecosystem tokens with CoinGecko data, scores liquidity and
+volatility risk, explains every flag in plain language, and proposes watchlist actions
+for human approval. It never trades, signs or transfers.</p>
+<div id="banner" class="banner" role="alert"></div>
+<p><button id="scan">Run scan</button> <button id="wallet" class="secondary">Connect Solana wallet (read-only)</button> <button id="auditBtn" class="secondary">Show audit log</button></p>
+<p><small id="status">Market data by CoinGecko. Risk screening only — not financial advice.</small></p>
+<div class="card"><strong>Verify a Solana mint (read-only)</strong><p><input id="mint" placeholder="Solana mint address (base58)" aria-label="Solana mint address"> <button id="mintBtn">Check onchain</button></p><pre id="mintOut"></pre></div>
+<div id="alerts"></div><div id="coins"></div><div id="audit"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function scan(){
+  $("status").textContent="Scanning…";
+  const r=await fetch("/api/scan"); const d=await r.json();
+  const b=$("banner");b.style.display="block";if(d.synthetic){b.className="banner";b.textContent="\u26a0 SYNTHETIC DEMO DATA \u2014 "+(d.notice||"illustrative fixtures only, not real tokens or prices.");}else{b.className="banner live";b.textContent="\u25cf LIVE \u2014 "+(d.notice||"Live market data by CoinGecko.");}
+  $("status").textContent=`Mode: ${d.mode} · ${d.attribution} · ${d.disclaimer}`;
+  $("alerts").innerHTML=d.alerts.map(a=>`<div class="card">⚠ ${esc(a.message)}</div>`).join("");
+  $("coins").innerHTML=d.coins.map(c=>`<div class="card">
+    <strong>${esc(c.symbol)}</strong> ${esc(c.name)} <span class="badge ${esc(c.verdict)}">${esc(c.verdict)} · ${c.score}/100</span><div class="meter"><i style="width:${c.score}%"></i></div>
+    <ul>${c.reasons.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><small>Flags: ${esc(c.flags.join(", ")||"none")}${c.solanaMint?` · Mint: ${esc(c.solanaMint)}`:""}</small><br><ul style="display:none"></ul>
+    <button onclick="propose('${esc(c.id)}')">Propose watchlist (needs human approval)</button> <button class="secondary" onclick="propose('${esc(c.id)}','request-deeper-research')">Request deeper research</button>
+    <span id="p-${esc(c.id)}"></span></div>`).join("");
+}
+async function propose(id,action="add-to-watchlist"){
+  const r=await fetch("/api/propose",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({coinId:id,action})});
+  const d=await r.json();
+  document.getElementById("p-"+id).innerHTML=` \u2192 ${esc(d.status)} (not executed) <button onclick="decide('${esc(d.id)}','approved','${esc(id)}')">Approve as human</button> <button class="secondary" onclick="decide('${esc(d.id)}','rejected','${esc(id)}')">Reject</button>`;
+}
+async function decide(pid,decision,coinId){
+  const r=await fetch("/api/decide",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:pid,decision,decidedBy:"demo-human"})});
+  const d=await r.json();
+  document.getElementById("p-"+coinId).textContent=` \u2192 ${d.status} by ${d.decidedBy} \u00b7 executed: ${d.executed} (TailGuard never trades)`;
+}
+$("scan").onclick=scan;
+$("mintBtn").onclick=async()=>{const r=await fetch("/api/mint?address="+encodeURIComponent($("mint").value.trim()));$("mintOut").textContent=JSON.stringify(await r.json(),null,2);};
+$("auditBtn").onclick=async()=>{const r=await fetch("/api/audit");const d=await r.json();$("audit").innerHTML=`<div class="card"><strong>Audit log</strong><pre>${esc(JSON.stringify(d.auditLog,null,2))}</pre></div>`;};
+$("wallet").onclick=async()=>{
+  if(!window.solana?.isPhantom){$("status").textContent="No Phantom wallet found — wallet connection is optional and read-only.";return;}
+  const resp=await window.solana.connect({onlyIfTrusted:false});
+  $("status").textContent="Wallet connected read-only: "+resp.publicKey.toString();
+};
+scan();
+</script></main></body></html>
